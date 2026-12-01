@@ -4,14 +4,17 @@ ARG DEBIAN_FRONTEND=noninteractive
 WORKDIR /opt/wyoming-hailo-whisper
 
 COPY hailo_packages/*hailort_5.3.0_arm64.deb /tmp/hailo/
-COPY hailo_packages/hailort-5.3.0-cp312-cp312-*aarch64.whl /tmp/hailo/
+COPY hailo_packages/hailort-5.3.0-cp313-cp313-linux_aarch64.whl /tmp/hailo/
 COPY requirements.txt ./
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates curl python3-venv /tmp/hailo/*.deb \
-    && python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt /tmp/hailo/*.whl \
+        curl software-properties-common ca-certificates /tmp/hailo/*.deb \
+    && add-apt-repository -y ppa:deadsnakes/ppa \
+    && apt-get install -y --no-install-recommends \
+       python3.13 python3.13-dev python3.13-venv build-essential pkg-config ninja-build libusb-1.0-0 \
+    && python3.13 -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir --only-binary=:all -r requirements.txt /tmp/hailo/*.whl \
     && /opt/venv/bin/python -c 'from hailo_platform import __version__; from hailo_platform.genai import Speech2Text; assert __version__ == "5.3.0", __version__' \
     && rm -rf /tmp/hailo /var/lib/apt/lists/*
 

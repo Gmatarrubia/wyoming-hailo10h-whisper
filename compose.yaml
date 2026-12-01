@@ -5,6 +5,7 @@ services:
       WYOMING_LANGUAGE: "${WYOMING_LANGUAGE:-en}"
     ports:
       - "127.0.0.1:10600:10600"
+    #network_mode: host
     devices:
       - /dev/h1x-0:/dev/h1x-0
     restart: unless-stopped
