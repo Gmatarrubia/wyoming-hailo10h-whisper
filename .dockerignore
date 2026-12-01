@@ -1,0 +1,9 @@
+.git
+.vscode
+.venv
+**/__pycache__
+build
+dist
+models
+wyoming_hailo_whisper/app/hefs
+wyoming_hailo_whisper/app/decoder_assets

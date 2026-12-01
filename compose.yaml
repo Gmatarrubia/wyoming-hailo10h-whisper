@@ -1,14 +1,11 @@
 services:
   wyoming-hailo-whisper:
-    container_name: wyoming-hailo-whisper
-    image: "wyoming-hailo-whisper.img:latest"
+    image: localhost/wyoming-hailo10h-whisper:5.3.0
+    environment:
+      WYOMING_LANGUAGE: "${WYOMING_LANGUAGE:-en}"
     ports:
-      - 10600:10600
-    volumes:
-      - /dev:/dev
-      - /lib/firmware:/lib/firmware
-      - /lib/udev/rules.d:/lib/udev/rules.d
-      - /lib/modules:/lib/modules
+      - "127.0.0.1:10600:10600"
+    #network_mode: host
     devices:
-      - /dev/hailo0:/dev/hailo0
+      - /dev/h1x-0:/dev/h1x-0
     restart: unless-stopped
