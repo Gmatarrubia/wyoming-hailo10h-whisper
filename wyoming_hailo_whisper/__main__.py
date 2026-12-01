@@ -2,72 +2,34 @@
 import argparse
 import asyncio
 import logging
-import platform
-import re
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-import os
-from wyoming_hailo_whisper.app.hailo_whisper_pipeline import HailoWhisperPipeline
+from pathlib import Path
+
 from wyoming.info import AsrModel, AsrProgram, Attribution, Info
 from wyoming.server import AsyncServer
-from wyoming_hailo_whisper.app.whisper_hef_registry import HEF_REGISTRY
 
 from . import __version__
-from .handler import HailoWhisperEventHandler
+from .handler import HailoWhisperEventHandler, language_code
 
 _LOGGER = logging.getLogger(__name__)
 
-def get_hef_path(model_variant: str, hw_arch: str, component: str) -> str:
-    """
-    Method to retrieve HEF path.
-
-    Args:
-        model_variant (str): e.g. "tiny", "base"
-        hw_arch (str): e.g. "hailo8", "hailo8l"
-        component (str): "encoder" or "decoder"
-
-    Returns:
-        str: Absolute path to the requested HEF file.
-    """
-    try:
-        base_path = os.path.dirname(os.path.abspath(__file__))
-        hef_registry = HEF_REGISTRY[model_variant][hw_arch][component]
-        hef_path = os.path.join(base_path, hef_registry)
-    except KeyError as e:
-        raise FileNotFoundError(
-            f"HEF not available for model '{model_variant}' on hardware '{hw_arch}'."
-        ) from e
-
-    if not os.path.exists(hef_path):
-        raise FileNotFoundError(f"HEF file not found at: {hef_path}\nIf not done yet, please run ./download_resources.sh from the app/ folder to download the required HEF files.")
-    return hef_path
 
 async def main() -> None:
     """Main entry point."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--uri", required=True, help="unix:// or tcp://")
     parser.add_argument(
-        "--device",
-        type=str,
-        default="hailo8",
-        choices=["hailo8", "hailo8l"],
-        help="Hardware architecture to use (default: hailo8)"
-    )
-    parser.add_argument(
-        "--variant",
-        type=str,
-        default="base",
-        choices=["base", "tiny"],
-        help="Whisper variant to use (default: base)"
+        "--model",
+        type=Path,
+        default=Path("models/Whisper-Base.hef"),
+        help="Path to a Hailo-10H GenAI Whisper HEF",
     )
     parser.add_argument(
         "--language",
         default="en",
-        help="Default language to set for transcription",
-    )
-    parser.add_argument(
-        "--multi-process-service", 
-        action="store_true", 
-        help="Enable multi-process service to run other models in addition to Whisper"
+        type=language_code,
+        help="Language advertised to Wyoming clients and used by default (e.g. en or es)",
     )
     parser.add_argument("--debug", action="store_true", help="Log DEBUG messages")
     parser.add_argument(
@@ -80,19 +42,24 @@ async def main() -> None:
         help="Print version and exit",
     )
     args = parser.parse_args()
+    if not args.model.is_file():
+        parser.error(f"Whisper HEF not found: {args.model}")
+
+    from hailo_platform import VDevice
+    from hailo_platform.genai import Speech2Text
+
     logging.basicConfig(
         level=logging.DEBUG if args.debug else logging.INFO, format=args.log_format
     )
     _LOGGER.debug(args)
 
-    #args.language = "en"
-    model_name = "whisper hailo model"
+    model_name = args.model.stem
 
     wyoming_info = Info(
         asr=[
             AsrProgram(
                 name="hailo-whisper",
-                description="Hailo accelerated Whisper",
+                description="Hailo-10H accelerated Whisper",
                 attribution=Attribution(
                     name="mpeex",
                     url="https://github.com/mpeex/wyoming-hailo-whisper",
@@ -108,7 +75,7 @@ async def main() -> None:
                             url="https://hailo.ai",
                         ),
                         installed=True,
-                        languages=["en"],
+                        languages=[args.language],
                         version=__version__,
                     )
                 ],
@@ -116,33 +83,23 @@ async def main() -> None:
         ],
     )
 
-    # Load model
-    _LOGGER.debug("Loading %s", model_name)
-    encoder_path = get_hef_path(args.variant, args.device, "encoder")
-    decoder_path = get_hef_path(args.variant, args.device, "decoder")
-
-    whisper_model = HailoWhisperPipeline(encoder_path, decoder_path, args.variant, multi_process_service=args.multi_process_service)
-    _LOGGER.info("Device %s", args.device)
-    _LOGGER.info("Encoder %s", encoder_path)
-    _LOGGER.info("Decoder %s", decoder_path)
-    _LOGGER.info("Language %s", args.language)
-    _LOGGER.info("Variant %s", args.variant)
-
-    server = AsyncServer.from_uri(args.uri)
-    _LOGGER.info("Ready")
-    model_lock = asyncio.Lock()
-    await server.run(
-        partial(
-            HailoWhisperEventHandler,
-            wyoming_info,
-            args,
-            whisper_model,
-            model_lock,
+    _LOGGER.info("Loading Hailo-10H model %s (language: %s)", args.model, args.language)
+    with (
+        VDevice() as vdevice,
+        Speech2Text(vdevice, str(args.model)) as model,
+        ThreadPoolExecutor(max_workers=1) as inference_executor,
+    ):
+        server = AsyncServer.from_uri(args.uri)
+        _LOGGER.info("Starting Wyoming server on %s", args.uri)
+        await server.run(
+            partial(
+                HailoWhisperEventHandler,
+                wyoming_info,
+                args.language,
+                model,
+                inference_executor,
+            )
         )
-    )
-
-
-# -----------------------------------------------------------------------------
 
 
 def run() -> None:

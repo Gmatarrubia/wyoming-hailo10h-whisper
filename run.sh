@@ -1,12 +1,8 @@
-#!/usr/bin/with-contenv bashio
-CONFIG_PATH=/data/options.json
+#!/bin/sh
+set -eu
 
-DEVICE=$(bashio::config 'device')
-VARIANT=$(bashio::config 'variant')
-
-bashio::log.info "Init Wyoming Hailo device '$DEVICE' with Whisper model '$VARIANT'"
-cd /home/wyoming_hailo_whisper
-python3 -m wyoming_hailo_whisper \
-    --uri 'tcp://0.0.0.0:10600' \
-    --device "$DEVICE" \
-    --variant "$VARIANT"
+exec python3 -m wyoming_hailo_whisper \
+    --uri "${WYOMING_URI:-tcp://0.0.0.0:10600}" \
+    --model "${WYOMING_MODEL:-models/Whisper-Base.hef}" \
+    --language "${WYOMING_LANGUAGE:-en}" \
+    "$@"

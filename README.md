@@ -1,86 +1,38 @@
-# Hailo Whisper AddOn for Home Assistant OS
+# Wyoming Whisper for Hailo-10H
 
-## FOR HASSOS USERS
+Run offline speech-to-text for Home Assistant Container on a Raspberry Pi 5 with the Raspberry Pi AI HAT+ 2 (Hailo-10H). The image uses HailoRT 5.3.0's GenAI `Speech2Text` API and a single Whisper-Base HEF. It is not a Home Assistant OS add-on and does not support Hailo-8/8L. The old split encoder/decoder demo is not used by this image.
 
-*Tested on the following configuration* 
-- *HassOS 16.1 on Rpi5*
-- *Hailo8L (Hailo8 should work)*
+## Prerequisites
 
-Familiarize yourself with the [HA AddOn official guide](https://developers.home-assistant.io/docs/add-ons/tutorial)
-1. SSH to your HA machine and go to the `/addons` folder
-2. Create a new directory called `wyoming-hailo-whisper` 
-3. Copy inside `wyoming-hailo-whisper` directory the entire repo content
-4. Create inside `wyoming-hailo-whisper` the folder `hailo_packages`
-5. Download in the folder `hailo_packages` the following packages from [Hailo Developer Zone](https://hailo.ai/developer-zone/) (requires authentication, filter with HailoRT/ARM64/Linux/Python3.10)
+- A 64-bit OS (`uname -m` should report `aarch64`) and Podman on the Pi. The image is ARM64; its userspace is Ubuntu 24.04 with Python 3.12 regardless of the host Python version.
+- The Hailo-10H PCIe driver and device firmware compatible with HailoRT 5.3.0, installed **on the host**. After reboot, verify that `/dev/h1x-0` exists and that the host's matching `hailortcli fw-control identify` reports `HAILO10H`. If the Pi's packages only provide an older HailoRT release, upgrade the host stack first; building this image does not upgrade the driver or firmware.
+- Run `./script/download-hailort` before building. It uses `curl` and `sha256sum` to download and verify the HailoRT 5.3.0 ARM64 runtime `.deb` and AArch64 Python 3.12 wheel in `hailo_packages/`. It does not install anything or modify the host driver. If you already downloaded the packages manually, keep only one matching runtime `.deb` and one matching wheel in that directory for the build.
 
-*HailoRT version 4.21* 
-- hailort_4.21.0_arm64.deb
-- hailort-4.21.0-cp310-cp310-linux_aarch64.whl
+## Build and smoke-test on the Pi
 
-6. Proceed from now on with [HA AddOn official guide, step 2](https://developers.home-assistant.io/docs/add-ons/tutorial#step-2-installing-and-testing-your-add-on)
-7. Use HA Configure panel to configure Hailo device (`hailo8l` or `hailo8`) and Whisper model (`tiny` or `base`)
+```sh
+podman build --platform linux/arm64 -t localhost/wyoming-hailo10h-whisper:5.3.0 .
 
-NOTE: HassOS already bundles the Hailo driver. If you are running an old HassOS version, your driver might not be correct.
+podman run --rm --device /dev/h1x-0:/dev/h1x-0 \
+  --entrypoint hailortcli localhost/wyoming-hailo10h-whisper:5.3.0 fw-control identify
 
-## FOR HA CONTAINER USERS (NOT TESTED)
+podman run --rm --name wyoming-hailo-whisper \
+  --device /dev/h1x-0:/dev/h1x-0 \
+  -p 127.0.0.1:10600:10600 \
+  -e WYOMING_LANGUAGE=en \
+  localhost/wyoming-hailo10h-whisper:5.3.0
+```
 
-*note: this procedure is not tested*
+The build downloads and checksums the [official 5.3.0 Whisper-Base HEF](https://dev-public.hailo.ai/v5.3.0/blob/Whisper-Base.hef). Runtime needs no model download. Keep the build and run under the same Podman user (rootless and rootful image stores are separate).
 
-**Prereq**
+If rootless Podman cannot open `/dev/h1x-0`, check that your user has access on the host. If access is granted through a supplementary group, add `--group-add keep-groups` to `podman run` with the `crun` runtime. Pass only the Hailo device; there is no need to run `--privileged` or mount the host's `/dev`, `/lib/modules`, or `/lib/firmware`.
 
-From a Rpi terminal, execute `hailortcli -version`. Depending on the version:
+## Home Assistant Compose
 
-If v4.21, skip to the next section.
+Stop the smoke-test container, then copy the service from [compose.yaml](./compose.yaml) into your Home Assistant Compose file. You can also start it separately with `podman compose up -d` if you have a Compose provider installed.
 
-If v4.20:
-- consider an upgrade using [Hailo's guide](https://hailo.ai/developer-zone/documentation/hailort-v4-21-0/?sp_referrer=install/install.html#ubuntu-installation)
-- change the Dockerfile according to v4.20 packages (see Dockerfile_experiments)
+- If Home Assistant uses `network_mode: host` on the same Pi, use **`127.0.0.1`** and port **`10600`** in Home Assistant.
+- If both services share a Compose bridge network, use **`wyoming-hailo-whisper`** and port **`10600`**. You can remove the published `ports:` entry in that case.
+- In Home Assistant, add **Wyoming Protocol**, then choose the new speech-to-text provider in your Assist pipeline. Set `WYOMING_LANGUAGE` to the language you want shown in Assist (for example `es` for Spanish). The model uses that language by default unless the Wyoming request specifies one.
 
-**Install**
-
-1. clone the repo and `cd` to it. Hailo8L is the default, if you want to change to Hailo8, edit `docker-entrypoint.sh` and modify the `--device` parameter accordingly (**not tested**)
-
-2. `mkdir hailo_packages` and download in it the following packages from [Hailo Developer Zone](https://hailo.ai/developer-zone/) (requires authentication, filter with HailoRT/ARM64/Linux/Python3.10)
-
-*HailoRT version 4.21* 
-- hailort_4.21.0_arm64.deb
-- hailort-4.21.0-cp310-cp310-linux_aarch64.whl
-
-*If you want to use HailoRT version 4.20*
-- hailort_4.20.0_arm64.deb
-- hailort-4.20.0-cp310-cp310-linux_aarch64.whl
-- use/edit `Dockerfile_experiments`
-
-3. build the image
-
-`docker build  --network=host -t wyoming-hailo-whisper.img .`
-
-4. run the image, for example:
-
-`docker run -it -p 10600:10600 --privileged  wyoming-hailo-whisper.img:latest`
-
-5. integrate with Home Assistant
-- add Whisper integration from Home Assistant UI
-- hostname is the host where the container is running, port is 10600
-- configure HA voice assistant to use `wyoming-hailo-whisper`
-
-6. If everything works fine, automate the container execution using `compose.yaml` using portainer or similar.
-
-**Troubleshooting**
-
-Run the container via `docker run -it --entrypoint /bin/bash --privileged wyoming-hailo-whisper.img:latest`. Execute `./docker-entrypoint.sh` and ask something to Home Assistant's voice assistant, logging information will be printed at console. Edit `./docker-entrypoint.sh` to change log level to DEBUG if needed (add `--debug` flag).
-
-**Experiment with a Bluetooth audio source**
-
-Rpi5 host should be configured with Pipewire and connected to a Bluetooth microphone.
-
-Rebuild the image with the additional libraries for Pipewire, Alsa, Bluetooth (see Dockerfile_experiments).
-
-Start the image via:`docker run -it --privileged -v /run/user/1000/pipewire-0:/tmp/pipewire-0 -p 10600:10600 --entrypoint /bin/bash wyoming-hailo-whisper.img:latest`
-
-`./start-hailo-example.sh` will execute the almost vanilla Hailo example, bypassing Home Assistant and Wyoming.  
-
-If everything is fine you should see 
->Press Enter to start recording, or 'q' to quit:
-
-Press Enter and speak via the bluetooth mic, the transcription will be printed at console.
+Wyoming TCP has no authentication; keep it on loopback or a trusted private network. To override the bundled model, mount a compatible Hailo-10H GenAI HEF into the container and set `WYOMING_MODEL` to its container path. `WYOMING_URI` defaults to `tcp://0.0.0.0:10600` inside the container.
