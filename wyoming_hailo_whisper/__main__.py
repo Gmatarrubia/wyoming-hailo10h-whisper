@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -45,7 +46,7 @@ async def main() -> None:
     if not args.model.is_file():
         parser.error(f"Whisper HEF not found: {args.model}")
 
-    from hailo_platform import VDevice
+    from hailo_platform import HailoSchedulingAlgorithm, VDevice
     from hailo_platform.genai import Speech2Text
 
     logging.basicConfig(
@@ -83,9 +84,14 @@ async def main() -> None:
         ],
     )
 
+    # Create of group_id for the VDevice in order to share the Hailo device with other containers/processes
+    params = VDevice.create_params()
+    params.group_id = os.getenv("HAILO_VDEVICE_GROUP_ID", "SHARED")
+    params.scheduling_algorithm = HailoSchedulingAlgorithm.ROUND_ROBIN
+
     _LOGGER.info("Loading Hailo-10H model %s (language: %s)", args.model, args.language)
     with (
-        VDevice() as vdevice,
+        VDevice(params) as vdevice,
         Speech2Text(vdevice, str(args.model)) as model,
         ThreadPoolExecutor(max_workers=1) as inference_executor,
     ):
