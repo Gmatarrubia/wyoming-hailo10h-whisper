@@ -62,8 +62,8 @@ async def main() -> None:
                 name="hailo-whisper",
                 description="Hailo-10H accelerated Whisper",
                 attribution=Attribution(
-                    name="mpeex",
-                    url="https://github.com/mpeex/wyoming-hailo-whisper",
+                    name="gmatarrubia",
+                    url="https://github.com/Gmatarrubia/rpi5-virtual-hailo-yocto",
                 ),
                 installed=True,
                 version=__version__,
