@@ -2,7 +2,7 @@
 set -eu
 
 if [ "${1:-}" = --help ]; then
-    printf 'Usage: %s\nDownload the verified HailoRT 5.3.0 ARM64 runtime and Python 3.12 wheel into hailo_packages/.\n' "$0"
+    printf 'Usage: %s\nDownload the verified HailoRT 5.5.0 ARM64 runtime and Python 3.13 wheel into hailo_packages/.\n' "$0"
     exit 0
 fi
 if [ "$#" -ne 0 ]; then
@@ -12,7 +12,7 @@ fi
 
 repo_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 packages_dir=$repo_dir/hailo_packages
-base_url=https://dev-public.hailo.ai/2026_04/Hailo10
+base_url=https://dev-public.hailo.ai/2026_10/Hailo10
 mkdir -p "$packages_dir"
 
 temp_file=''
@@ -45,7 +45,7 @@ download() {
     temp_file=''
 }
 
-download hailort_5.3.0_arm64.deb \
-    b1ae6810f1561d95a3896665795ef1bb72aa47b2e55b0b046513e4b79f1ee24e
-download hailort-5.3.0-cp312-cp312-linux_aarch64.whl \
-    11c834e89b422c6667ece8872eadc49c5154c1ffd2bb1523ed5b1c721dd0f275
+download hailort_5.5.0_arm64.deb \
+    853a4467a35c59986c009fe8156c48e42a5763e93ee6509abe90a7b6816392a5
+download hailort-5.5.0-cp313-cp313-linux_aarch64.whl \
+    4d37647f6643ce9e352c06887540ce7fc99d627f5b2be317ebb912a4d727a859

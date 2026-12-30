@@ -1,8 +1,9 @@
 services:
   wyoming-hailo-whisper:
-    image: localhost/wyoming-hailo10h-whisper:5.3.0
+    image: localhost/wyoming-hailo10h-whisper:5.5.0
     environment:
       - WYOMING_LANGUAGE=${WYOMING_LANGUAGE:-en}
+      - WYOMING_MODEL=${WYOMING_MODEL:-base}
       - HAILO_VDEVICE_GROUP_ID=SHARED
     ports:
       - "127.0.0.1:10600:10600"
